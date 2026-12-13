@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>БУНКЕР-13 — 3D Хоррор</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Courier New', Courier, monospace; }
+    body {
+      background: #020203;
+      color: #d4d4d8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      overflow: hidden;
+      user-select: none;
+    }
+    .viewport {
+      position: relative;
+      width: 960px;
+      height: 600px;
+      max-width: 98vw;
+      max-height: 94vh;
+      border: 2px solid #27272a;
+      box-shadow: 0 0 80px rgba(0, 0, 0, 1);
+      background: #000;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    /* Эффект старой VHS-камеры / зернистости */
+    .vhs-noise {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.18) 0px,
+        rgba(0, 0, 0, 0.18) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      box-shadow: inset 0 0 90px rgba(0, 0, 0, 0.92);
+      z-index: 5;
+    }
+
+    /* Мрачные экраны (Загрузка, Меню, Конец игры) */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at center, #0d0505 0%, #020203 85%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 30px;
+      z-index: 20;
+    }
+    .hidden { display: none !important; }
+
+    .glitch-title {
+      font-size: 42px;
+      font-weight: bold;
+      color: #b91c1c;
+      letter-spacing: 6px;
+      text-shadow: 2px 0 #450a0a, -2px 0 #ef4444, 0 0 25px rgba(220, 38, 38, 0.6);
+      margin-bottom: 10px;
+      animation: flickerText 3s infinite;
+    }
+    @keyframes flickerText {
+      0%, 19%, 21%, 23%, 25%, 54%, 56%, 100% { opacity: 1; }
+      20%, 24%, 55% { opacity: 0.35; }
+    }
+
+    .sub-warning {
+      color: #71717a;
+      font-size: 13px;
+      letter-spacing: 2px;
+      margin-bottom: 32px;
+      text-transform: uppercase;
+    }
+
+    /* Мрачная шкала загрузки */
+    .load-bar-wrap {
+      width: 440px;
+      max-width: 85%;
+      height: 18px;
+      border: 1px solid #450a0a;
+      background: #09090b;
+      padding: 2px;
+      margin-bottom: 14px;
+      box-shadow: 0 0 20px rgba(153, 27, 27, 0.25);
+    }
+    .load-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #450a0a, #dc2626);
+      transition: width 0.08s linear;
+    }
+    .load-status {
+      color: #a1a1aa;
+      font-size: 13px;
+      min-height: 20px;
+      margin-bottom: 24px;
+    }
+
+    .briefing {
+      max-width: 580px;
+      color: #9ca3af;
+      font-size: 14px;
+      line-height: 1.65;
+      margin-bottom: 22px;
+    }
+    .controls-box {
+      background: rgba(15, 15, 18, 0.9);
+      border: 1px solid #27272a;
+      padding: 12px 20px;
+      font-size: 13px;
+      color: #d4d4d8;
+      line-height: 1.8;
+      margin-bottom: 26px;
+    }
+    button {
+      background: #7f1d1d;
+      color: #f4f4f5;
+      border: 1px solid #dc2626;
+      padding: 14px 36px;
+      font-size: 16px;
+      font-weight: bold;
+      letter-spacing: 3px;
+      cursor: pointer;
+      box-shadow: 0 0 20px rgba(185, 28, 28, 0.4);
+      transition: background 0.2s, transform 0.1s;
+    }
+    button:hover { background: #b91c1c; }
+    button:active { transform: scale(0.97); }
+  </style>
+</head>
+<body>
+
+<div class="viewport">
+  <canvas id="screen" width="960" height="600"></canvas>
+  <div class="vhs-noise"></div>
+
+  <!-- 1. МРАЧНОЕ МЕНЮ ЗАГРУЗКИ -->
+  <div id="loadingScreen" class="overlay">
+    <div class="glitch-title">БУНКЕР-13</div>
+    <div class="sub-warning">СЕКРЕТНЫЙ ОБЪЕКТ // УРОВЕНЬ ДОСТУПА: ЧЁРНЫЙ</div>
+    <div class="load-bar-wrap">
+      <div id="loadFill" class="load-bar-fill"></div>
+    </div>
+    <div id="loadText" class="load-status">Инициализация камер наблюдения...</div>
+    <button id="enterMenuBtn" class="hidden">ПРОДОЛЖИТЬ</button>
+  </div>
+
+  <!-- 2. ГЛАВНОЕ МЕНЮ -->
+  <div id="menuScreen" class="overlay hidden">
+    <div class="glitch-title">НОЧНОЙ ОБХОД</div>
+    <p class="briefing">
+      Генераторы остановлены. В бетонных коридорах внизу проснулось Нечто. Найдите <strong>5 аварийных предохранителей</strong> и вернитесь к зелёным дверям лифта. Не светите на тварь слишком долго и берегите заряд фонаря.
+    </p>
+    <div class="controls-box">
+      <strong>W A S D</strong> — идти &nbsp;|&nbsp; <strong>Мышь / ← →</strong> — обзор &nbsp;|&nbsp; <strong>Shift</strong> — бег<br/>
+      <strong>F / ЛКМ</strong> — фонарик (вкл/выкл)
+    </div>
+    <button id="startBtn">СПУСТИТЬСЯ В БУНКЕР</button>
+  </div>
+
+  <!-- 3. ЭКРАН ФИНАЛА -->
+  <div id="endScreen" class="overlay hidden">
+    <div id="endTitle" class="glitch-title">ВЫ ПОГИБЛИ</div>
+    <p id="endDesc" class="briefing">Темнота поглотила вас...</p>
+    <button id="restartBtn">СПУСТИТЬСЯ СНОВА</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('screen');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width;
+  const H = canvas.height;
+
+  const loadingScreen = document.getElementById('loadingScreen');
+  const loadFill = document.getElementById('loadFill');
+  const loadText = document.getElementById('loadText');
+  const enterMenuBtn = document.getElementById('enterMenuBtn');
+  const menuScreen = document.getElementById('menuScreen');
+  const startBtn = document.getElementById('startBtn');
+  const endScreen = document.getElementById('endScreen');
+  const endTitle = document.getElementById('endTitle');
+  const endDesc = document.getElementById('endDesc');
+  const restartBtn = document.getElementById('restartBtn');
+
+  // --- СИНТЕЗ МРАЧНОГО АУДИО ---
+  let audioCtx = null;
+  function getAudio() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  }
+
+  function playSound(type) {
+    try {
+      const ac = getAudio();
+      const now = ac.currentTime;
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+
+      if (type === 'click') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(480, now);
+        gain.gain.setValueAtTime(0.07, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+        osc.connect(gain); gain.connect(ac.destination);
+        osc.start(now); osc.stop(now + 0.05);
+      } else if (type === 'pickup') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(380, now);
+        osc.frequency.exponentialRampToValueAtTime(760, now + 0.18);
+        gain.gain.setValueAtTime(0.12, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        osc.connect(gain); gain.connect(ac.destination);
+        osc.start(now); osc.stop(now + 0.2);
+      } else if (type === 'heart') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(58, now);
+        osc.frequency.exponentialRampToValueAtTime(32, now + 0.16);
+        gain.gain.setValueAtTime(0.26, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+        osc.connect(gain); gain.connect(ac.destination);
+        osc.start(now); osc.stop(now + 0.17);
+      } else if (type === 'scream') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(120, now);
+        osc.frequency.linearRampToValueAtTime(640, now + 0.1);
+        osc.frequency.linearRampToValueAtTime(80, now + 0.8);
+        gain.gain.setValueAtTime(0.32, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.85);
+        osc.connect(gain); gain.connect(ac.destination);
+        osc.start(now); osc.stop(now + 0.85);
+      }
+    } catch (e) {}
+  }
+
+  // --- ЛОГИКА МРАЧНОГО ЭКРАНА ЗАГРУЗКИ ---
+  const darkLoadSteps = [
+    'Отключение основного освещения...',
+    'Проверка герметичности гермозатворов...',
+    'Внимание: зафиксировано движение в секторе 4...',
+    'Калибровка аварийного фонаря...',
+    'Не оборачивайтесь в темноте.',
+    'Связь с поверхностью потеряна. Готово.'
+  ];
+  let loadPct = 0;
+  const loadInterval = setInterval(() => {
+    loadPct = Math.min(100, loadPct + 1.4 + Math.random() * 2.8);
+    loadFill.style.width = loadPct + '%';
+    const stepIdx = Math.min(darkLoadSteps.length - 1, Math.floor((loadPct / 100) * darkLoadSteps.length));
+    loadText.textContent = darkLoadSteps[stepIdx];
+    if (loadPct >= 100) {
+      clearInterval(loadInterval);
+      loadText.style.color = '#ef4444';
+      enterMenuBtn.classList.remove('hidden');
+    }
+  }, 45);
+
+  enterMenuBtn.addEventListener('click', () => {
+    playSound('click');
+    loadingScreen.classList.add('hidden');
+    menuScreen.classList.remove('hidden');
+  });
+
+  // --- 3D КАРТА БУНКЕРА (1 = бетон, 2 = ржавая переборка, 3 = двери лифта) ---
+  const MAP = [,
+ ,
+ ,
+ ,
+ ,
+ ,
+ ,
+ ,
+ ,
+ ,
+ ,
+    [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+  ];
+  const MAP_H = MAP.length;
+  const MAP_W = MAP[0].length;
+
+  // --- СОСТОЯНИЕ 3D ИГРЫ ---
+  let running = false;
+  let keys = {};
+  let player = {};
+  let monster = {};
+  let items = [];
+  let zBuffer = new Float32Array(W);
+  let heartTimer = 0;
+  let screamerTime = 0;
+  let bobbing = 0;
+
+  function initGame() {
+    player = {
+      x: 1.5,
+      y: 2.2,
+      dirX: 1,
+      dirY: 0,
+      planeX: 0,
+      planeY: 0.66,
+      battery: 100,
+      stamina: 100,
+      flashlight: true,
+      fuses: 0,
+
